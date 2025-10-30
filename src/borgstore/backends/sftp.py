@@ -89,12 +89,6 @@ class Sftp(BackendBase):
         self.client.chdir(self.base_path)  # this sets the cwd we work in!
         self.opened = True
 
-    def close(self):
-        if not self.opened:
-            raise BackendMustBeOpen()
-        self._disconnect()
-        self.opened = False
-
     def _mkdir(self, name, *, parents=False, exist_ok=False):
         # Path.mkdir, but via sftp
         p = Path(name)
@@ -195,19 +189,3 @@ class Sftp(BackendBase):
             self.client.posix_rename(curr_name, new_name)
         except FileNotFoundError:
             raise ObjectNotFound(curr_name) from None
-
-    def list(self, name):
-        if not self.opened:
-            raise BackendMustBeOpen()
-        validate_name(name)
-        try:
-            infos = self.client.listdir_attr(name)
-        except FileNotFoundError:
-            raise ObjectNotFound(name) from None
-        else:
-            for info in sorted(infos, key=lambda i: i.filename):
-                if not info.filename.endswith(TMP_SUFFIX):
-                    is_dir = stat.S_ISDIR(info.st_mode)
-                    # sadly, there is no st_nlink, thus we can't return size=0 for empty dirs.
-                    size = 1 if is_dir else info.st_size
-                    yield ItemInfo(name=info.filename, exists=True, size=size, directory=is_dir)
